@@ -51,33 +51,42 @@ public class DefaultInstrumentSeeder : IHostedService
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        using var scope = _services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-        var existingSymbolsList = await db.Instruments
-            .Where(i => !i.IsDeleted)
-            .Select(i => i.Symbol)
-            .ToListAsync(cancellationToken);
-        var existingSymbols = existingSymbolsList.ToHashSet();
-
-        var toInsert = Defaults
-            .Where(d => !existingSymbols.Contains(d.Symbol))
-            .ToList();
-
-        if (toInsert.Count == 0)
+        // A seeding failure (e.g. database unreachable) must never stop the API host
+        // from starting — otherwise every endpoint returns HTTP 500.30.
+        try
         {
-            _logger.LogInformation("DefaultInstrumentSeeder: all {Count} default instruments already present.", Defaults.Length);
-            return;
+            using var scope = _services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+            var existingSymbolsList = await db.Instruments
+                .Where(i => !i.IsDeleted)
+                .Select(i => i.Symbol)
+                .ToListAsync(cancellationToken);
+            var existingSymbols = existingSymbolsList.ToHashSet();
+
+            var toInsert = Defaults
+                .Where(d => !existingSymbols.Contains(d.Symbol))
+                .ToList();
+
+            if (toInsert.Count == 0)
+            {
+                _logger.LogInformation("DefaultInstrumentSeeder: all {Count} default instruments already present.", Defaults.Length);
+                return;
+            }
+
+            // Assign new IDs (entity initializers above don't set Id)
+            foreach (var instrument in toInsert)
+                instrument.Id = Guid.NewGuid();
+
+            db.Instruments.AddRange(toInsert);
+            await db.SaveChangesAsync(cancellationToken);
+
+            _logger.LogInformation("DefaultInstrumentSeeder: seeded {Count} new default instruments.", toInsert.Count);
         }
-
-        // Assign new IDs (entity initializers above don't set Id)
-        foreach (var instrument in toInsert)
-            instrument.Id = Guid.NewGuid();
-
-        db.Instruments.AddRange(toInsert);
-        await db.SaveChangesAsync(cancellationToken);
-
-        _logger.LogInformation("DefaultInstrumentSeeder: seeded {Count} new default instruments.", toInsert.Count);
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogError(ex, "DefaultInstrumentSeeder failed; continuing startup without seeding default instruments.");
+        }
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
