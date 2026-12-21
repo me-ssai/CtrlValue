@@ -18,7 +18,12 @@
 </head>
 
 <body>
-  <app-root></app-root>
+  <app-root>
+    <!-- Shown until Angular bootstraps (replaced on first render) so the page is never blank -->
+    <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;color:#6b7280;font-size:14px;">
+      Loading Ctrl Value…
+    </div>
+  </app-root>
 </body>
 
 </html>

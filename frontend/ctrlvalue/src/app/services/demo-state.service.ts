@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable, of } from 'rxjs';
-import { catchError, tap } from 'rxjs/operators';
+import { catchError, tap, timeout } from 'rxjs/operators';
 import { environment } from '../../environments/environment';
 import {
     AccountDto,
@@ -12,6 +12,13 @@ import {
     InstrumentDto,
     EntityDto
 } from './api.generated';
+
+/**
+ * How long the demo waits for baseline data before rendering anyway.
+ * Without a cap, a cold-starting or crashed API keeps APP_INITIALIZER pending
+ * and visitors see a blank page.
+ */
+export const DEMO_BOOTSTRAP_TIMEOUT_MS = 8000;
 
 export interface DemoBootstrapDto {
     entity: EntityDto;
@@ -33,12 +40,30 @@ export class DemoStateService {
     private _baselineSubject = new BehaviorSubject<DemoBootstrapDto | null>(null);
     baseline$ = this._baselineSubject.asObservable();
 
+    /** True when the demo API could not provide baseline data (down, erroring or too slow). */
+    private _unavailable = false;
+    get isUnavailable(): boolean { return this._unavailable; }
+
     // Session overlay maps — delta from seeded baseline
     private _accounts    = new Map<string, AccountDto>();
     private _transactions= new Map<string, TransactionDto>();
     private _categories  = new Map<string, CategoryDto>();
     private _budgets     = new Map<string, BudgetDto>();
     private _deletedIds  = new Set<string>();
+
+    /**
+     * Fetches the seeded demo baseline. Never errors: on failure or timeout it
+     * emits null and flags the demo as unavailable so the UI can say so.
+     */
+    loadBaseline(timeoutMs = DEMO_BOOTSTRAP_TIMEOUT_MS): Observable<DemoBootstrapDto | null> {
+        return this.http
+            .get<DemoBootstrapDto>(`${environment.apiUrl}/demo/bootstrap`)
+            .pipe(
+                timeout(timeoutMs),
+                tap(data => { this._unavailable = false; this.setBaseline(data); }),
+                catchError(() => { this._unavailable = true; return of(null); })
+            );
+    }
 
     setBaseline(data: DemoBootstrapDto): void {
         this._baseline = data;
@@ -134,11 +159,6 @@ export class DemoStateService {
         this._budgets.clear();
         this._deletedIds.clear();
 
-        return this.http
-            .get<DemoBootstrapDto>(`${environment.apiUrl}/demo/bootstrap`)
-            .pipe(
-                tap(data => this.setBaseline(data)),
-                catchError(() => of(null))
-            );
+        return this.loadBaseline();
     }
 }
