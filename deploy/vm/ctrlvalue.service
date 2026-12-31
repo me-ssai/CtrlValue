@@ -1,0 +1,16 @@
+[Unit]
+Description=CtrlValue demo (docker compose)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/opt/ctrlvalue/app/load-secrets.sh
+ExecStart=/opt/ctrlvalue/app/ctrlvalue.sh start
+ExecStop=/opt/ctrlvalue/app/ctrlvalue.sh stop
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

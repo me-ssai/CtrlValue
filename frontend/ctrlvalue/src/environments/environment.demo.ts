@@ -1,5 +1,5 @@
 export const environment = {
     production: true,
     demo: true,
-    apiUrl: '',   // Set your production API URL — e.g. https://api.yourdomain.com/api
+    apiUrl: '/api',   // Same origin: the demo's web server forwards /api to the API (deploy/vm/nginx.conf)
 };
