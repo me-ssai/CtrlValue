@@ -17,6 +17,9 @@ import { DemoStateService } from '../../services/demo-state.service';
                 <span class="demo-text">
                     <strong>Demo Mode</strong> — This is a demonstration workspace with fictional data.
                     Your changes are temporary and will disappear when you close this tab.
+                    <span *ngIf="isUnavailable" class="demo-unavailable" role="status">
+                        Demo data is temporarily unavailable — please try again shortly.
+                    </span>
                 </span>
             </div>
             <div class="demo-actions">
@@ -75,6 +78,10 @@ import { DemoStateService } from '../../services/demo-state.service';
             flex-shrink: 0;
         }
         .demo-text strong {
+            font-weight: 600;
+        }
+        .demo-unavailable {
+            display: block;
             font-weight: 600;
         }
         .demo-actions {
@@ -167,6 +174,8 @@ export class DemoBannerComponent {
     resetting = false;
     email = '';
     submitted = false;
+
+    get isUnavailable(): boolean { return this.demoState.isUnavailable; }
 
     resetDemo(): void {
         this.resetting = true;

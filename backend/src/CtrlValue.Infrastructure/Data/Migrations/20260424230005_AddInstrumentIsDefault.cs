@@ -10,12 +10,10 @@ namespace CtrlValue.Infrastructure.Data.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AddColumn<bool>(
-                name: "IsDefault",
-                table: "instrument",
-                type: "boolean",
-                nullable: false,
-                defaultValue: false);
+            // InitialCreate already creates this column on new databases. Databases baselined
+            // before the migrations were squashed may lack it, so only add it when missing.
+            migrationBuilder.Sql(
+                """ALTER TABLE instrument ADD COLUMN IF NOT EXISTS "IsDefault" boolean NOT NULL DEFAULT FALSE;""");
         }
 
         /// <inheritdoc />

@@ -170,7 +170,7 @@ public class InstrumentService : IInstrumentService
         // 2. Global cache (API-sourced, AUD only — same resolution logic as PositionService)
         var cached = await _db.GlobalPriceCache
             .Where(g => (g.Symbol == instrument.ExternalSymbol || g.Symbol == instrument.Symbol)
-                     && string.Equals(g.Currency, "AUD", StringComparison.OrdinalIgnoreCase))
+                     && g.Currency.ToUpper() == "AUD")
             .OrderByDescending(g => g.AsOfDate)
             .FirstOrDefaultAsync();
 
