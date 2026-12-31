@@ -1,0 +1,96 @@
+# CtrlValue public demo on a shared VM. A stack of its own (compose project "ctrlvalue").
+#
+# - No ports are published. The only way in is the outbound Cloudflare tunnel.
+# - Runs prebuilt files on stock images, so nothing is compiled on the VM.
+# - Memory limits add up to under 1 GB, so the demo cannot starve its neighbours.
+# - Always demo mode: nginx marks every API request as demo, and the API then refuses writes.
+name: ctrlvalue
+
+x-common: &common
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+
+services:
+  postgres:
+    <<: *common
+    image: postgres:16.6-bookworm
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=40"]
+    environment:
+      POSTGRES_DB: ctrlvalue
+      POSTGRES_USER: ctrlvalue
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?missing}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ctrlvalue -d ctrlvalue"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [db]
+    mem_limit: 256m
+
+  api:
+    <<: *common
+    image: mcr.microsoft.com/dotnet/aspnet:8.0
+    working_dir: /app
+    command: ["dotnet", "CtrlValue.Api.dll"]
+    user: "1654"   # the image's built-in non-root "app" user
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    volumes:
+      - ./api:/app:ro
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:5000
+      # Use the visitor address nginx passes on, so rate limits apply per visitor.
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      DOTNET_EnableDiagnostics: "0"
+      HOME: /tmp
+      ConnectionStrings__DefaultConnection: Host=postgres;Database=ctrlvalue;Username=ctrlvalue;Password=${DB_PASSWORD:?missing};Maximum Pool Size=20
+      Jwt__Secret: ${JWT_SECRET:?missing}
+      Jwt__Issuer: ctrlvalue-demo
+      Jwt__Audience: ctrlvalue-demo
+      Encryption__Key: ${ENCRYPTION_KEY:?missing}
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [db, web]
+    mem_limit: 448m
+    cpus: 1.0
+
+  web:
+    <<: *common
+    image: nginx:1.27-alpine
+    volumes:
+      - ./web:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    depends_on: [api]
+    networks: [web]
+    mem_limit: 64m
+
+  # Starts only once a tunnel token is stored (see README.md).
+  cloudflared:
+    <<: *common
+    image: cloudflare/cloudflared:2025.11.1
+    profiles: [tunnel]
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CTRLVALUE_TUNNEL_TOKEN:-}
+    depends_on: [web]
+    networks: [web]
+    mem_limit: 128m
+
+networks:
+  db: {internal: true}
+  web: {}
+
+volumes:
+  pgdata:
