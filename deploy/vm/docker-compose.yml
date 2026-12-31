@@ -79,7 +79,7 @@ services:
   # Starts only once a tunnel token is stored (see README.md).
   cloudflared:
     <<: *common
-    image: cloudflare/cloudflared:2025.11.1
+    image: cloudflare/cloudflared:2026.12.2
     profiles: [tunnel]
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:
